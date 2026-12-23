@@ -20,3 +20,26 @@ OptionKey.register('1', {
     'com.jetbrains.PhpStorm',
 })
 ```
+
+## Karabiner 연동
+
+`init.lua`에서 앱은 `OptionKey.register`, 일반 동작은 `OptionKey.bind`로 등록합니다.
+일반 동작의 콜백 인자는 `hs.hotkey.bind`에서 modifier와 키를 제외한 부분과 같습니다.
+
+```lua
+OptionKey.register('2', 'com.naver.Whale')
+OptionKey.bind('b', function() hs.alert.show('Option+B') end)
+```
+
+모든 등록이 끝나면 `OptionKey.sync()`를 한 번 호출합니다. 키를 추가하거나 삭제한 뒤
+⌥⌘R로 리로드하면 시스템 Python 3가 Karabiner의 선택된 프로필에서
+`Hammerspoon: Option shortcuts` 규칙만 갱신합니다. 설정 파일이 없으면 건너뜁니다.
+
+- 앱 전환은 기존 Hyper 조합으로, 일반 동작은 Ctrl+Option 조합으로 전달됩니다.
+  해당 조합을 직접 눌러도 같은 동작이 실행됩니다.
+- 좌우 Option 단독 조합만 변환합니다. Shift가 포함된 조합, 직접 등록한
+  `hs.hotkey.bind`, 팝업에서만 사용하는 단축키는 동기화하지 않습니다.
+- 영문자, 숫자, ANSI 기호, F1~F20과 주요 이동 키를 지원합니다.
+  특수 키 이름은 `sync.py`의 `NAMES`를 참고하세요.
+- Karabiner 규칙은 Hammerspoon을 종료해도 유지됩니다. 연동을 중단하려면
+  Karabiner의 Complex Modifications에서 해당 규칙을 비활성화하세요.
