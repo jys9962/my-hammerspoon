@@ -32,8 +32,23 @@ local function move(direction)
         return a
     end))
     if target then
-        win:moveToScreen(target, false, true, 0.05)
+        win:moveToScreen(target, false, true, 0)
     end
 end
 
-return { move = move }
+local function resizeTo(x, y, width, height)
+    return function()
+        local win = hs.window.focusedWindow()
+        local screen = win and win:screen()
+        if not screen then return end
+        local frame = screen:frame()
+        win:setFrame({
+            x = frame.x + frame.w * x,
+            y = frame.y + frame.h * y,
+            w = frame.w * width,
+            h = frame.h * height,
+        }, 0)
+    end
+end
+
+return { move = move, resizeTo = resizeTo }

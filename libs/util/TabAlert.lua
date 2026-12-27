@@ -2,138 +2,113 @@ local watcher = require('libs.util.EventWatcher')
 local Fp = require('libs.util.Fp')
 local ListPanel = require('libs.util.ListPanel')
 
-local data = {
-    tabName = nil,
-    title = nil,
-    windowList = {},
-    currentIndex = nil,
+local focusedWindow = hs.window.focusedWindow
+local data = {}
+local hints = {
+    { key = '↑↓', label = '이동' },
+    { key = '⇧↑↓', label = '순서 변경' },
+    { label = '키를 놓으면 전환' },
 }
 
--- 팝업이 떠 있는 동안에만 방향키를 가로채기 위한 모달.
--- 전역으로 option+방향키를 잡으면 모든 앱의 단어/문단 이동이 망가지므로,
--- startTab 에서 enter, 확정(EventWatcher 콜백) 시 exit 한다.
-local reorderModal = hs.hotkey.modal.new()
-
-local function init()
-    data.windowList = {}
-    data.currentIndex = nil
-    data.tabName = nil
-    data.title = nil
-end
-
 local function focusCurrentIndex()
-    data.windowList[data.currentIndex]:focus()
+    data.windowList[data.options.selectedIndex]:focus()
 end
 
 local function getTabName()
     return data.tabName
 end
 
-local function getHeaderIcon()
-    local first = data.windowList[1]
-    local app = first and first:application()
-    local bundleID = app and app:bundleID()
-    return bundleID and hs.image.imageFromAppBundle(bundleID) or nil
-end
-
-local function getSubtext(window, focused)
+local function getSubtext(window, focusedID)
     if window:isMinimized() then
         return '최소화됨'
     end
-    if focused ~= nil and window:id() == focused:id() then
+    if focusedID and window:id() == focusedID then
         return '현재'
     end
-    return nil
-end
-
-local function showAlert()
-    local focused = hs.window.focusedWindow()
-    ListPanel.show({
-        title = data.title or '',
-        subtitle = '창 ' .. #data.windowList .. '개',
-        icon = getHeaderIcon(),
-        items = Fp.pipe(data.windowList, Fp.map(function(window)
-            local title = window:title()
-            return {
-                text = title ~= '' and title or '(제목 없음)',
-                subtext = getSubtext(window, focused),
-            }
-        end)),
-        selectedIndex = data.currentIndex,
-        hints = {
-            { key = '↑↓', label = '이동' },
-            { key = '⇧↑↓', label = '순서 변경' },
-            { label = '키를 놓으면 전환' },
-        },
-        width = 520,
-    })
-end
-
-local function startTab(tabName, title, windowList, currentIndex)
-    data.tabName = tabName
-    data.title = title
-    data.windowList = windowList
-    data.currentIndex = currentIndex
-
-    showAlert()
-    reorderModal:enter()
 end
 
 local function nextTab()
-    data.currentIndex = (data.currentIndex % #data.windowList) + 1
-    showAlert()
+    ListPanel.select(data.options, data.options.selectedIndex % #data.windowList + 1)
 end
 
 local function beforeTab()
-    data.currentIndex = (data.currentIndex - 1) == 0 and #data.windowList or (data.currentIndex - 1)
-    showAlert()
+    ListPanel.select(data.options, (data.options.selectedIndex - 2) % #data.windowList + 1)
 end
 
--- 현재 선택된 창을 순서에서 delta 만큼 옮긴다.
--- data.windowList 는 windows.getList 의 캐시 배열과 동일 객체이므로,
--- 여기서 in-place 로 자리를 바꾸면 순환 순서가 그대로 반영된다. 끝에서는 멈춘다.
+-- Window.getList의 캐시와 표시 항목을 함께 바꿔 다음 전환에도 순서를 유지한다.
 local function reorderCurrent(delta)
-    if data.currentIndex == nil then
-        return ;
+    local index = data.options.selectedIndex
+    local target = index + delta
+    local windows, items = data.windowList, data.options.items
+    if target < 1 or target > #windows then
+        return
     end
 
-    local target = data.currentIndex + delta
-    if target < 1 or target > #data.windowList then
-        return ;
+    windows[index], windows[target] = windows[target], windows[index]
+    items[index], items[target] = items[target], items[index]
+    data.options.selectedIndex = target
+    ListPanel.show(data.options)
+end
+
+-- 팝업이 떠 있는 동안만 방향키를 가로챈다. 기존 Hyper 창 이동 단축키는 그대로 둔다.
+local up, down = hs.keycodes.map.up, hs.keycodes.map.down
+local arrows = hs.eventtap.new({ hs.eventtap.event.types.keyDown }, function(event)
+    local key = event:getKeyCode()
+    if key ~= up and key ~= down then return false end
+
+    local flags = event:getFlags()
+    if not flags.alt or flags.cmd ~= flags.ctrl then return false end
+
+    if flags.shift then
+        reorderCurrent(key == up and -1 or 1)
+    elseif key == up then
+        beforeTab()
+    else
+        nextTab()
     end
+    return true
+end)
 
-    local w = table.remove(data.windowList, data.currentIndex)
-    table.insert(data.windowList, target, w)
-    data.currentIndex = target
-    showAlert()
-end
+local function startTab(bundleID, windowList, title, focused)
+    if #windowList == 0 then return end
 
--- 팝업은 option 또는 hyper(option+cmd+ctrl)를 누른 채 뜨므로 두 조합을 모두 바인딩한다.
--- ↑/↓ = 커서 이동(nextTab/beforeTab 재사용), ⇧↑/⇧↓ = 선택 창 순서 이동.
-for _, mods in ipairs({ { 'option' }, { 'option', 'cmd', 'ctrl' } }) do
-    reorderModal:bind(mods, 'up', beforeTab, nil, beforeTab)
-    reorderModal:bind(mods, 'down', nextTab, nil, nextTab)
-end
-for _, mods in ipairs({ { 'option', 'shift' }, { 'option', 'cmd', 'ctrl', 'shift' } }) do
-    reorderModal:bind(mods, 'up', function() reorderCurrent(-1) end, nil, function() reorderCurrent(-1) end)
-    reorderModal:bind(mods, 'down', function() reorderCurrent(1) end, nil, function() reorderCurrent(1) end)
+    -- 제목·최소화 상태 등 접근성 API 조회는 전환을 시작할 때 한 번만 한다.
+    focused = focused or focusedWindow()
+    local focusedID = focused and focused:id()
+    local app = ListPanel.appInfo(bundleID)
+    data.tabName = bundleID
+    data.windowList = windowList
+    data.options = {
+        title = title or app.name,
+        subtitle = '창 ' .. #windowList .. '개',
+        icon = app.icon,
+        items = Fp.pipe(windowList, Fp.map(function(window)
+            local text = window:title()
+            return {
+                text = text ~= '' and text or '(제목 없음)',
+                subtext = getSubtext(window, focusedID),
+            }
+        end)),
+        selectedIndex = 1,
+        hints = hints,
+        width = 520,
+    }
+    arrows:start()
+    ListPanel.show(data.options)
 end
 
 watcher.listen(function()
-    if data.tabName == nil then
-        return ;
-    end
+    if not data.tabName then return end
 
     focusCurrentIndex()
-    reorderModal:exit()
-    init()
+    arrows:stop()
+    data = {}
     ListPanel.hide()
 end)
 
 return {
     startTab = startTab,
     getTabName = getTabName,
-    showAlert = showAlert,
     nextTab = nextTab,
     beforeTab = beforeTab,
     focusCurrentIndex = focusCurrentIndex,

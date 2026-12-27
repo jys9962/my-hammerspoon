@@ -4,10 +4,6 @@ local windows = require('libs.util.Window')
 
 local settingKeyPrefix = 'optionKey.selectedApp.'
 
-local function getTabName(bundleID)
-    return 'winKey-' .. bundleID
-end
-
 -- app 인자는 단일 bundleID(string) 이거나 bundleID 목록(table)이다.
 local function isAppList(app)
     return type(app) == 'table'
@@ -30,9 +26,7 @@ end
 
 local function initOrNext(key, app)
     local bundleID = getSelectedBundleID(key, app)
-    local tabName = getTabName(bundleID)
-    local currentTabName = tabAlert.getTabName()
-    if tabName == currentTabName then
+    if bundleID == tabAlert.getTabName() then
         tabAlert.nextTab()
         return ;
     end
@@ -43,16 +37,13 @@ local function initOrNext(key, app)
         return ;
     end
 
-    local title = hs.application.nameForBundleID(bundleID) or bundleID
-    tabAlert.startTab(tabName, title, windowList, 1)
+    tabAlert.startTab(bundleID, windowList)
 end
 
 local function before(key, app)
     local bundleID = getSelectedBundleID(key, app)
-    local tabName = getTabName(bundleID)
-    local currentTabName = tabAlert.getTabName()
 
-    if (tabName ~= currentTabName) then
+    if bundleID ~= tabAlert.getTabName() then
         return ;
     end
 
