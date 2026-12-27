@@ -50,7 +50,7 @@ local function reorderCurrent(delta)
     ListPanel.show(data.options)
 end
 
--- 팝업이 떠 있는 동안만 방향키를 가로챈다. 기존 Hyper 창 이동 단축키는 그대로 둔다.
+-- 팝업이 떠 있는 동안만 창 크기 조절 대신 선택과 순서 변경에 방향키를 쓴다.
 local up, down = hs.keycodes.map.up, hs.keycodes.map.down
 local arrows = hs.eventtap.new({ hs.eventtap.event.types.keyDown }, function(event)
     local key = event:getKeyCode()
